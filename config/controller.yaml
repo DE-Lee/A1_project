@@ -1,0 +1,189 @@
+# Ackermann Controller Configuration
+# Optimized for Hiwonder MentorPi A1 Ackermann chassis
+
+# =============================================================================
+# Twist Stabilizer Parameters
+# Filters and stabilizes high-level planner commands
+# =============================================================================
+twist_stabilizer:
+  ros__parameters:
+    # Control rate
+    rate_hz: 50.0
+
+    # Velocity limits (from robot SDF specifications)
+    max_linear_velocity: 1.5      # m/s - matches robot max_speed
+    max_angular_velocity: 2.0     # rad/s
+
+    # Jerk limits (rate of acceleration change)
+    # Lower values = smoother motion, higher values = more responsive
+    jerk_limit_linear: 5.0        # m/s³
+    jerk_limit_angular: 10.0      # rad/s³
+
+    # Filter configuration
+    filter_window_size: 5          # Median filter window
+    exponential_alpha: 0.3         # Exponential smoothing factor (0-1, lower=smoother)
+
+    # Feature flags
+    enable_median_filter: true     # Remove outliers
+    enable_exponential_filter: true # Smooth transitions
+    enable_jerk_limit: true        # Limit acceleration changes
+
+    # Safety parameters
+    velocity_tolerance: 0.02       # m/s - velocity change threshold
+    zero_velocity_threshold: 0.01  # m/s - treat as zero below this
+    command_timeout: 0.5           # s - stop if no command received
+
+
+# =============================================================================
+# Velocity Smoother Parameters
+# PID-based acceleration limiting and velocity smoothing
+# =============================================================================
+velocity_smoother:
+  ros__parameters:
+    # Control rate
+    rate_hz: 50.0
+
+    # Maximum velocities (must match robot capabilities)
+    max_linear_velocity: 1.5       # m/s
+    max_angular_velocity: 2.0      # rad/s
+
+    # Acceleration limits
+    # Based on robot mass (~5kg) and max torque (10 Nm)
+    max_linear_acceleration: 1.0   # m/s² - conservative for smooth operation
+    max_linear_deceleration: 1.5   # m/s² - faster braking is safer
+    max_angular_acceleration: 2.5  # rad/s² - turning acceleration
+    max_angular_deceleration: 3.0  # rad/s² - turning deceleration
+
+    # PID gains for linear velocity control
+    # Tuned for smooth tracking with minimal overshoot
+    linear_pid_kp: 1.2             # Proportional gain
+    linear_pid_ki: 0.05            # Integral gain (small to prevent windup)
+    linear_pid_kd: 0.15            # Derivative gain (damping)
+
+    # PID gains for angular velocity control
+    # Slightly more aggressive for responsive steering
+    angular_pid_kp: 1.5
+    angular_pid_ki: 0.03
+    angular_pid_kd: 0.2
+
+    # Safety parameters
+    velocity_timeout: 0.5          # s - emergency stop timeout
+    deadband_linear: 0.01          # m/s - ignore small commands
+    deadband_angular: 0.01         # rad/s - ignore small rotations
+
+
+# =============================================================================
+# Ackermann MPC Parameters
+# Model Predictive Control for path tracking
+# =============================================================================
+ackermann_mpc:
+  ros__parameters:
+    # Robot kinematic parameters (from SDF model)
+    wheelbase: 0.136               # m - distance between front and rear axles
+    max_steer_angle: 0.5235        # rad (~30 degrees) - maximum steering angle
+
+    # MPC configuration
+    mpc_horizon: 10                # prediction steps
+    mpc_dt: 0.1                    # s - prediction time step
+    control_rate: 20.0             # Hz - control loop frequency
+
+    # Path following parameters
+    path_lookahead: 1.0            # m - how far ahead to look on path
+
+    # Obstacle avoidance
+    enable_obstacle_avoidance: true
+    min_obstacle_distance: 0.3     # m - minimum safe distance from obstacles
+
+    # MPC cost function weights (internal, for reference)
+    # weight_position: 1.0          # Path following accuracy
+    # weight_heading: 0.5           # Heading alignment
+    # weight_velocity: 0.1          # Velocity tracking
+    # weight_control_change: 0.3    # Control smoothness
+
+
+# =============================================================================
+# Recovery Behaviors
+# Emergency and recovery maneuvers
+# =============================================================================
+recovery_behaviors:
+  ros__parameters:
+    # Backup behavior
+    backup_distance: 0.3           # m - how far to back up
+    backup_speed: 0.2              # m/s - backup velocity
+
+    # Spin recovery
+    spin_angular_vel: 0.8          # rad/s - rotation speed for spin recovery
+    max_spin_duration: 5.0         # s - maximum time for spin recovery
+
+    # Oscillation detection
+    oscillation_timeout: 3.0       # s - time window for oscillation detection
+    oscillation_distance: 0.2      # m - movement threshold for oscillation
+
+
+# =============================================================================
+# Integration Parameters
+# How controllers integrate with Nav2 and other systems
+# =============================================================================
+integration:
+  ros__parameters:
+    # Topic remapping (can be overridden in launch file)
+    # Input topics
+    nav2_cmd_vel_topic: "/cmd_vel"           # From Nav2 controller
+    planner_path_topic: "/plan"              # From Nav2 planner
+
+    # Output topics
+    hardware_cmd_vel_topic: "/cmd_vel"       # To Gazebo/hardware
+
+    # Sensor topics
+    odom_topic: "/odom"
+    scan_topic: "/scan"
+    imu_topic: "/imu"
+
+    # Frame IDs
+    base_frame: "base_footprint"
+    odom_frame: "odom"
+    map_frame: "map"
+
+
+# =============================================================================
+# Simulation-Specific Parameters
+# Tuning for Gazebo simulation environment
+# =============================================================================
+simulation:
+  ros__parameters:
+    use_sim_time: true
+
+    # Simulation may need slightly different gains
+    sim_linear_pid_kp: 1.0         # Slightly lower for sim stability
+    sim_angular_pid_kp: 1.3
+
+    # Gazebo physics parameters (reference, set in world file)
+    # physics_update_rate: 1000    # Hz
+    # max_step_size: 0.001         # s
+
+
+# =============================================================================
+# Tuning Guidelines
+# =============================================================================
+#
+# PID Tuning:
+# 1. Start with Kp only, increase until slight oscillation
+# 2. Add Kd to dampen oscillations (typically 10-20% of Kp)
+# 3. Add small Ki only if steady-state error exists (use sparingly)
+#
+# Acceleration Limits:
+# - Conservative values = smoother motion, less aggressive
+# - Higher values = more responsive but may cause wheel slip
+# - Deceleration can be higher than acceleration (braking is safer)
+#
+# MPC Tuning:
+# - Larger horizon = better long-term planning, more computation
+# - Smaller dt = finer control, more steps needed
+# - Adjust cost weights to balance path following vs smoothness
+#
+# Filter Tuning:
+# - Larger window_size = smoother but more lag
+# - Lower exponential_alpha = smoother but slower response
+# - Enable/disable filters based on input noise characteristics
+#
+# =============================================================================
